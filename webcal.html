@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Marketplace Pricing Calculator</title>
+  <style>
+    :root{
+      --bg:#0f172a;        /* slate-900 */
+      --panel:#111827;     /* gray-900 */
+      --card:#0b1220;      /* deep panel */
+      --text:#e5e7eb;      /* gray-200 */
+      --muted:#9ca3af;     /* gray-400 */
+      --accent:#22d3ee;    /* cyan-400 */
+      --good:#10b981;      /* green-500 */
+      --bad:#ef4444;       /* red-500 */
+      --border:#1f2937;    /* gray-800 */
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(160deg,#0b1020,#0f172a 30%,#0b1020);font:16px/1.5 system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:var(--text)}
+    .wrap{max-width:1100px;margin:40px auto;padding:0 20px}
+    header{display:flex;gap:16px;align-items:center;justify-content:space-between;margin-bottom:24px}
+    h1{font-size:clamp(1.2rem,2.2vw,1.8rem);margin:0;font-weight:700;letter-spacing:.3px}
+    .sub{color:var(--muted);font-size:.95rem}
+    .card{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.02));border:1px solid var(--border);border-radius:16px;padding:18px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .grid{display:grid;gap:14px}
+    @media(min-width:880px){.grid{grid-template-columns:repeat(3,1fr)}}
+
+    table{width:100%;border-collapse:separate;border-spacing:0 10px}
+    thead th{font-size:.85rem;color:var(--muted);text-align:left;padding:0 10px 4px}
+    tbody tr{background:var(--card);border:1px solid var(--border)}
+    tbody td{padding:12px 10px;vertical-align:middle}
+    tbody tr{border-radius:12px;overflow:hidden}
+    tbody tr td:first-child{border-top-left-radius:12px;border-bottom-left-radius:12px}
+    tbody tr td:last-child{border-top-right-radius:12px;border-bottom-right-radius:12px}
+
+    .platform{font-weight:700}
+    .pill{padding:4px 10px;border-radius:999px;border:1px solid var(--border);background:rgba(255,255,255,.03)}
+    .pill.good{color:var(--good);border-color:rgba(16,185,129,.35)}
+    .pill.bad{color:var(--bad);border-color:rgba(239,68,68,.35)}
+
+    input{width:100%;padding:10px 12px;background:#0b1020;border:1px solid var(--border);border-radius:10px;color:var(--text);outline:none}
+    input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(34,211,238,.15)}
+    input[readonly]{opacity:.9}
+    .muted{color:var(--muted);font-size:.85rem}
+
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap}
+    button{cursor:pointer;border:1px solid var(--border);background:#0b1020;color:var(--text);border-radius:12px;padding:10px 14px;font-weight:600}
+    button:hover{border-color:var(--accent)}
+    .accent{background:linear-gradient(90deg,rgba(34,211,238,.15),rgba(56,189,248,.12));border-color:rgba(34,211,238,.5)}
+    .right{display:flex;gap:12px;align-items:center}
+
+    footer{margin-top:24px;color:var(--muted);font-size:.9rem}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Marketplace Pricing Calculator</h1>
+        <div class="sub">Enter buying, packing & other costs + current market price. Press <strong>Enter</strong> in any field to calculate. The tool shows Total Cost, Profit/Loss and Margin% for each platform. "Break-even price" equals your Total Cost.</div>
+      </div>
+      <div class="right toolbar">
+        <button class="accent" id="resetAll">Reset</button>
+        <button id="downloadCsv">Export CSV</button>
+      </div>
+    </header>
+
+    <section class="card">
+      <table>
+        <thead>
+          <tr>
+            <th>Platform</th>
+            <th>Buying Price</th>
+            <th>Packing Cost</th>
+            <th>Other Cost</th>
+            <th>Total Cost (₹)</th>
+            <th>Market Price (₹)</th>
+            <th>Profit/Loss (₹)</th>
+            <th>Margin %</th>
+            <th>Break-even (₹)</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <!-- Rows will be injected by JS -->
+        </tbody>
+      </table>
+      <div class="muted" style="margin-top:8px">Tip: Use <kbd>Tab</kbd> to move across inputs. Press <kbd>Enter</kbd> to calculate & jump to the next row.</div>
+    </section>
+
+    <footer>
+      Note: This calculator uses simple arithmetic without marketplace fees. If you want platform fees, GST, commission, shipping, or coupons included, you can add them inside <em>Other Cost</em> for now.
+    </footer>
+  </div>
+
+  <script>
+    const platforms = ["Amazon","Flipkart","Meesho"];
+
+    function money(n){
+      if(isNaN(n) || n === "") return "";
+      return Number(n).toFixed(2);
+    }
+
+    function compute(buy, pack, other, market){
+      const B = Number(buy)||0, P = Number(pack)||0, O = Number(other)||0, M = Number(market)||0;
+      const total = B + P + O;
+      const profit = M - total;
+      const margin = total ? (profit/total)*100 : 0;
+      return {total, profit, margin, breakeven: total};
+    }
+
+    function rowTemplate(name, idx){
+      return `
+        <tr data-row="${idx}">
+          <td class="platform">${name}</td>
+          <td><input type="number" step="0.01" inputmode="decimal" placeholder="0" class="buy" /></td>
+          <td><input type="number" step="0.01" inputmode="decimal" placeholder="0" class="pack" /></td>
+          <td><input type="number" step="0.01" inputmode="decimal" placeholder="0" class="other" /></td>
+          <td><input type="text" class="total" readonly /></td>
+          <td><input type="number" step="0.01" inputmode="decimal" placeholder="0" class="market" /></td>
+          <td><span class="pill result">—</span></td>
+          <td><span class="pill margin">—</span></td>
+          <td><span class="pill breakeven">—</span></td>
+        </tr>`;
+    }
+
+    function render(){
+      const tbody = document.getElementById('rows');
+      tbody.innerHTML = platforms.map((p,i)=>rowTemplate(p,i)).join('');
+
+      tbody.querySelectorAll('input').forEach(inp=>{
+        // Recompute as you type
+        inp.addEventListener('input', handleCalc);
+        // Press Enter to calc + go to next row's first input
+        inp.addEventListener('keydown', (e)=>{
+          if(e.key === 'Enter'){
+            e.preventDefault();
+            handleCalc();
+            focusNextRow(inp.closest('tr'));
+          }
+        });
+      });
+    }
+
+    function handleCalc(){
+      document.querySelectorAll('#rows tr').forEach(tr=>{
+        const buy = tr.querySelector('.buy').value;
+        const pack = tr.querySelector('.pack').value;
+        const other = tr.querySelector('.other').value;
+        const market = tr.querySelector('.market').value;
+        const {total, profit, margin, breakeven} = compute(buy, pack, other, market);
+
+        const totalEl = tr.querySelector('.total');
+        const resEl = tr.querySelector('.result');
+        const marEl = tr.querySelector('.margin');
+        const beEl = tr.querySelector('.breakeven');
+
+        totalEl.value = total? money(total): '';
+        resEl.textContent = (buy||pack||other||market) ? (profit>=0? `+₹${money(profit)}` : `-₹${money(Math.abs(profit))}`) : '—';
+        resEl.className = `pill result ${profit>0? 'good':''} ${profit<0? 'bad':''}`;
+        marEl.textContent = (buy||pack||other||market) ? `${money(margin)}%` : '—';
+        marEl.className = `pill margin ${margin>0? 'good':''} ${margin<0? 'bad':''}`;
+        beEl.textContent = (buy||pack||other) ? `₹${money(breakeven)}` : '—';
+      });
+    }
+
+    function focusNextRow(currentTr){
+      const allRows = Array.from(document.querySelectorAll('#rows tr'));
+      const idx = allRows.indexOf(currentTr);
+      const next = allRows[idx+1];
+      if(next){
+        const firstInput = next.querySelector('input.buy');
+        if(firstInput){ firstInput.focus(); firstInput.select(); }
+      }
+    }
+
+    function asCsv(){
+      const header = [
+        'Platform','Buying Price','Packing Cost','Other Cost','Total Cost','Market Price','Profit/Loss','Margin %','Break-even'
+      ];
+      const rows = [header];
+      document.querySelectorAll('#rows tr').forEach(tr=>{
+        const name = tr.querySelector('.platform').textContent.trim();
+        const buy = tr.querySelector('.buy').value||'';
+        const pack = tr.querySelector('.pack').value||'';
+        const other = tr.querySelector('.other').value||'';
+        const total = tr.querySelector('.total').value||'';
+        const market = tr.querySelector('.market').value||'';
+        const res = tr.querySelector('.result').textContent.replace(/[+₹]/g,'');
+        const margin = tr.querySelector('.margin').textContent.replace('%','');
+        const be = tr.querySelector('.breakeven').textContent.replace('₹','');
+        rows.push([name,buy,pack,other,total,market,res,margin,be]);
+      });
+      return rows.map(r=>r.map(x=>`"${(x+"").replaceAll('"','""')}"`).join(',')).join('\n');
+    }
+
+    function downloadCsv(){
+      const csv = asCsv();
+      const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'pricing_calculator.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById('downloadCsv')?.addEventListener('click', downloadCsv);
+    document.getElementById('resetAll')?.addEventListener('click', ()=>{
+      document.querySelectorAll('#rows input[type="number"]').forEach(i=> i.value='');
+      handleCalc();
+      const first = document.querySelector('#rows input.buy');
+      if(first){first.focus();}
+    });
+
+    // Initialize
+    render();
+    handleCalc();
+  </script>
+</body>
+</html>
